@@ -1,5 +1,6 @@
 import robosuite.macros as macros
 macros.IMAGE_CONVENTION = "opencv"
+import pickle as pkl
 from robosuite.controllers import load_composite_controller_config
 from custom_env.two_arm_handover_role import TwoArmHandoverRole
 from data_collection.scripted_policy.policy_player_handover import PolicyPlayerHandOver

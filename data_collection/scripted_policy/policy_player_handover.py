@@ -89,6 +89,8 @@ class PolicyPlayerHandOver(PolicyPlayer):
         self.rollout = {}
         self.rollout['observations'] = []
         self.rollout['actions'] = []
+        self.rollout['camera_obs0'] = []
+        self.rollout['camera_obs1'] = []
 
         return obs
 
@@ -220,6 +222,57 @@ class PolicyPlayerHandOver(PolicyPlayer):
                               "goal_rotm": self.R_be_home,
                               "gripper": 1}
         self.waypoints.append(waypoint)
+    
+    def execute_waypoints(self, waypoint, last_obs):
+        """
+        Override to also save camera observations
+        """
+        obs = last_obs
+        robot0_arrived = False
+        robot1_arrived = False
+
+        if waypoint['property'] == "move":
+            max_step = self.max_step_move
+        elif waypoint['property'] == "grasp":
+            max_step = self.max_step_grip
+        
+        for step in range(max_step):
+            robot0_pos, robot0_rotm, robot1_pos, robot1_rotm = self.get_poses(obs)
+
+            goal_pos0 = waypoint['robot0']["goal_pos"]
+            goal_rotm0 = waypoint['robot0']["goal_rotm"]
+            action0 = self.convert_action_robot(robot0_pos, robot0_rotm, goal_pos0, goal_rotm0, waypoint['robot0']["gripper"])
+
+            goal_pos1 = waypoint['robot1']["goal_pos"]
+            goal_rotm1 = waypoint['robot1']["goal_rotm"]
+            action1 = self.convert_action_robot(robot1_pos, robot1_rotm, goal_pos1, goal_rotm1, waypoint['robot1']["gripper"])
+
+            action = np.hstack([action0, action1])
+
+            next_obs, reward, done, info = self.env.step(action)
+
+            self.rollout["observations"].append(self.process_obs(obs))
+            self.rollout["actions"].append(action)
+            
+            if "robot0_eye_in_hand_image" in obs:
+                self.rollout["camera_obs0"].append(obs["robot0_eye_in_hand_image"])
+            if "robot1_eye_in_hand_image" in obs:
+                self.rollout["camera_obs1"].append(obs["robot1_eye_in_hand_image"])
+
+            obs = next_obs
+
+            if self.render:
+                self.env.render()
+
+            if waypoint['property'] == "move":
+                if self.check_arrived(robot0_pos, robot0_rotm, goal_pos0, goal_rotm0) and self.check_arrived(robot1_pos, robot1_rotm, goal_pos1, goal_rotm1):
+                    break
+            else:
+                pass
+
+        last_obs = obs
+
+        return last_obs
     
     def get_demo(self, seed, grid_point=None):
         """
